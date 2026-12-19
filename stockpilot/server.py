@@ -3,6 +3,7 @@ import csv, io, json, os
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .forecast import evaluate, forecast_product, recommendation
+from .db import import_csv, import_history, products, stored_dataset, suppliers, validate_csv
 
 HTML = r'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StockPilot</title><style>
 :root{--ink:#17221d;--muted:#6d7b72;--line:#dce5df;--bg:#f4f7f4;--green:#176b4a;--card:#fff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}header{background:#123d2e;color:#fff;padding:22px max(22px,calc((100% - 1150px)/2));display:flex;justify-content:space-between}h1{margin:0;font-size:24px}.wrap{max-width:1150px;margin:28px auto;padding:0 22px}.layout{display:grid;grid-template-columns:320px 1fr;gap:22px}.card,.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 4px 18px #153d2b08}h2{font-size:18px;margin:0 0 14px}h3{font-size:15px;margin:22px 0 8px}input[type=file]{width:100%;margin:8px 0 4px}button{border:0;border-radius:8px;background:var(--green);color:#fff;padding:10px 15px;font-weight:650;cursor:pointer}button:disabled{opacity:.5}.hint{font-size:13px;color:var(--muted);margin:7px 0 14px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}.stat b{display:block;font-size:23px}.stat small{color:var(--muted)}.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px}.toolbar select{padding:9px;border:1px solid var(--line);border-radius:8px;background:#fff}.toolbar button{margin-left:auto}.table{overflow:auto}table{width:100%;border-collapse:collapse;min-width:800px}th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--muted);text-transform:uppercase}.pill{padding:4px 9px;border-radius:99px;font-size:12px;font-weight:700;background:#edf2ee}.high{background:#fdecea;color:#a63b34}.medium{background:#fff5d8;color:#886300}.low{background:#e5f3eb;color:#176b4a}.empty{padding:35px;text-align:center;color:var(--muted)}.notice{padding:12px;border-radius:8px;background:#eef5f0;color:var(--green);margin-bottom:15px}@media(max-width:850px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}header{display:block}header span{display:block;margin-top:5px}}
@@ -16,11 +17,28 @@ class Handler(BaseHTTPRequestHandler):
         raw=body.encode() if isinstance(body,str) else body; self.send_response(code); self.send_header('Content-Type',content_type); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         if self.path=='/': self.send(200,HTML,'text/html; charset=utf-8')
+        elif self.path=='/api/products': self.send(200,json.dumps(products()))
+        elif self.path=='/api/suppliers': self.send(200,json.dumps(suppliers()))
+        elif self.path=='/api/imports': self.send(200,json.dumps(import_history()))
         else: self.send(404,'{}')
     def do_POST(self):
+        if self.path == '/api/import/validate':
+            try:
+                length=int(self.headers.get('Content-Length',0)); data=json.loads(self.rfile.read(length)); self.send(200,json.dumps(validate_csv(data['kind'],data['content'])))
+            except Exception as exc: self.send(400,json.dumps({'error':str(exc)}))
+            return
+        if self.path == '/api/import':
+            try:
+                length=int(self.headers.get('Content-Length',0)); data=json.loads(self.rfile.read(length)); self.send(201,json.dumps(import_csv(data['kind'],data['content'],data.get('filename',''))))
+            except Exception as exc: self.send(400,json.dumps({'error':str(exc)}))
+            return
         if self.path!='/api/forecast': self.send(404,'{}'); return
         try:
-            length=int(self.headers.get('Content-Length',0)); data=json.loads(self.rfile.read(length)); sales=list(csv.DictReader(io.StringIO(data.get('sales','')))); inventory={r['product_id']:r for r in csv.DictReader(io.StringIO(data.get('inventory','')))}
+            length=int(self.headers.get('Content-Length',0)); data=json.loads(self.rfile.read(length))
+            if data.get('sales'):
+                sales=list(csv.DictReader(io.StringIO(data.get('sales','')))); inventory={r['product_id']:r for r in csv.DictReader(io.StringIO(data.get('inventory','')))}
+            else:
+                stored_sales, stored_inventory = stored_dataset(); sales=stored_sales; inventory={r['product_id']:r for r in stored_inventory}
             grouped={}
             names={}
             for row in sales:
