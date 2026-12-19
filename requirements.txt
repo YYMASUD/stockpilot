@@ -1,0 +1,2 @@
+# Optional: enables Random Forest forecasting when available.
+scikit-learn>=1.3
