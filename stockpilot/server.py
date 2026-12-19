@@ -15,6 +15,8 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def send(self, code, body, content_type='application/json'):
         raw=body.encode() if isinstance(body,str) else body; self.send_response(code); self.send_header('Content-Type',content_type); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def json_body(self):
+        return json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
     def do_GET(self):
         if self.path=='/': self.send(200,HTML,'text/html; charset=utf-8')
         elif self.path=='/api/products': self.send(200,json.dumps(products()))
