@@ -11,6 +11,11 @@ StockPilot is a small-business demand forecasting and inventory assistant. Uploa
 - Dashboard with KPIs, product risk table, and forecast chart
 - Forecast evaluation against a holdout period using MAE and MAPE
 - No external services required
+- Persistent SQLite product, inventory, sales, forecast, and recommendation data
+- Validated import history with row-level error reports
+- Product and supplier CRUD APIs
+- Saved forecast runs and reviewable recommendations
+- Purchase-order draft API
 
 ## CSV formats
 
